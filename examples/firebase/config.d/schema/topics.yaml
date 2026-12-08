@@ -201,6 +201,22 @@ controlouttoggle:
   duplicates:
     significantdate: 900000
     significantvalue: 1
+# The node's route cost to the broker (Frugal-IoT network routing): MQTT 1, ESP-NOW 2, LoRa 10 per
+# link, summed along the path; 255 = no route. Published retained, only when it changes - so logging
+# it records each route change, which is what you want to see when a node's readings go missing.
+cost:
+  leaf:     cost
+  name:     Route Cost
+  type:     int
+  log:      true
+  display:  text
+  min:      0
+  max:      255
+  color:    "#0000ff"
+  rw:       r
+  duplicates:              # Any change is recorded; an unchanged value no more than daily
+    significantdate: 86400000
+    significantvalue: 1
 course:
   leaf:     course
   name:     Course
@@ -316,6 +332,21 @@ hdop:
     significantvalue: 0.1
   rw:       r
   graphable:  false
+# Links between the node and the broker - 1 on MQTT, more through ESP-NOW relays or a LoRa gateway.
+# Published retained, only when it changes.
+hops:
+  leaf:     hops
+  name:     Hops
+  type:     int
+  log:      true
+  display:  text
+  min:      0
+  max:      255
+  color:    "#0000ff"
+  rw:       r
+  duplicates:              # Any change is recorded; an unchanged value no more than daily
+    significantdate: 86400000
+    significantvalue: 1
 humidity:
   leaf:     humidity
   name:     Humidity
@@ -692,6 +723,21 @@ select:
   wireable: false
   rw:       w
   retain:   true
+# examples/network: +1 every reading (10s), so every one is recorded - it is only run for a test
+seq:
+  leaf:     seq
+  name:     Sequence
+  type:     int
+  display:  text
+  min:      0
+  max:      1000000
+  color:    "#000000"
+  rw:       r
+  graphable:  true
+  log:      true
+  duplicates:
+    significantdate: 900000
+    significantvalue: 1
 shunt:
   leaf:     shunt
   name:     Shunt Voltage
@@ -831,6 +877,16 @@ ultrasonic:
     significantvalue: 5
   graphable:  true
   calibrate:  true
+# How the node reaches the broker: the link type and what is at its other end, e.g. "MQTT
+# frugaliot.naturalinnovation.org", "ESP-NOW esp32-e04075" (the relay's node id), "LoRaMesher
+# esp32-a1b2c3" (the gateway's). Published retained, only when it changes.
+uplink:
+  leaf:     uplink
+  name:     Uplink
+  type:     text
+  log:      false
+  display:  text
+  rw:       r
 utc_time:
   leaf:     utc_time
   name:     UTC Time

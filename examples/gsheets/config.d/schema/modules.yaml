@@ -341,6 +341,9 @@ frugal_iot:
     - leaf:     description
     - leaf:     location
     - leaf:     lastseen
+    - leaf:     uplink     # network routing: how it reaches the broker, its cost, its hops
+    - leaf:     cost
+    - leaf:     hops
 gps:
   name: GPS
   topics:
@@ -631,6 +634,12 @@ sds011:
   topics:
     - leaf: pm25
     - leaf: pm10
+# A count that goes up by one each reading - examples/network's range test, where a gap in it is a
+# lost reading. Recorded, so the gaps can be found afterwards.
+seq:
+  name: Sequence
+  topics:
+    - leaf: seq
 sht:
   name: SHT
   topics:
