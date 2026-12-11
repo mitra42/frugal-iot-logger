@@ -35,6 +35,10 @@
   "version": "2.1.1",
   "overrides": {
     "uuid": "^11.1.1",
-    "@firebase/util": "1.15.3"
+    "@firebase/util": "1.15.3",
+    "@firebase/component": "0.7.5",
+    "@firebase/database": "1.1.5",
+    "@firebase/database-compat": "2.1.7",
+    "@firebase/database-types": "1.0.22"
   }
 }
