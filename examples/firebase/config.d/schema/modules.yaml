@@ -201,7 +201,7 @@ control_oled_gps:
       leaf_from: controlfloat
       name: HDOP
       max: 50
-# In the sht, loramesher and remotedisplay examples, and in frugal-iot-demo
+# Library control - src/control/oled_ht.cpp, used by the sht and remotedisplay examples
 control_oled_ht:
   summary: false   # a display, not a reading
   name: OLED HT
@@ -215,16 +215,6 @@ control_oled_ht:
       leaf_from: controlfloat
       name: Humidity
       color: "#0000ff"
-    - leaf: battery
-      leaf_from: controlfloat
-      name: Battery
-      max: 5000
-      color: "#00ff00"
-# Library control - src/control/oled_loramesher.cpp. The mesh status it shows is read directly, not wired.
-control_oled_loramesher:
-  summary: false   # a display, not a reading
-  name: OLED LoRaMesher
-  topics:
     - leaf: battery
       leaf_from: controlfloat
       name: Battery
