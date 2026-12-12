@@ -18,9 +18,8 @@
 # if they want something specific. Module ids are the keys of modules.yaml - note the BH1750 sensor
 # publishes under "lux", not "bh1750".
 #
-# Of the applications in the node library, three are deliberately absent: "all" is every sensor at
-# once and no order helps, "gsheets" carries only a logging control, and "lcd_sht" displays another
-# node's readings rather than its own.
+# Of the applications in the node library, two are deliberately absent: "all" is every sensor at
+# once and no order helps, and "gsheets" carries only a logging control.
 
 agri:
   front:    [soil/soil, ds18b20/ds18b20, sht/temperature, sht/humidity, controlhysteresis]
@@ -41,10 +40,13 @@ gps:
 lilygohigrow:
   front:    [soil/soil, dht/temperature, dht/humidity, lux/lux]
   summary:  [soil/soil]
+lcd_ht:
+  # The readings are another node's, so the front is just what the LCD shows - the control's output,
+  # read-only, rather than lcd/message, which is an input box and cannot show the line break.
+  # Wiring the control to a temperature and humidity is on the back.
+  front:    [control_lcd_ht/message]
 loadcell:
   front:    [loadcell/loadcell]
-loramesher:
-  front:    [sht/temperature, sht/humidity]
 ms5803:
   front:    [ms5803/pressure, ms5803/temperature]
 power:
