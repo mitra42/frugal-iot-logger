@@ -103,6 +103,10 @@ function isDuplicate(date, topic, value, rules, lastdate, lastvalue) {
   }
   return false; // No conditions or no rules (e.g. for discovery at org/project=node
 }
+// Topics already reported as having no schema type. A node sends the same topic every few seconds,
+// so reporting each message buried everything else in the log; once per topic per run still points
+// at what needs fixing - usually a node on old or test firmware, or a module missing from the schema.
+const unrecognizedReported = new Set();
 // NOTE same function in frugal-iot-logger and frugal-iot-client if change here, change there
 function valueFromText(message, type, topic = '') {
   switch(type) {
@@ -132,7 +136,10 @@ function valueFromText(message, type, topic = '') {
       return yaml.load(message, {onWarning: (warn) => console.log('Yaml warning:', warn)});
     default:
       // Naming the topic, or there is no telling which module is missing from config.d/schema/
-      XXX(`Unrecognized message type: ${type} in ${message}${topic ? ` on ${topic}` : ''}`);
+      if (!unrecognizedReported.has(topic)) {
+        unrecognizedReported.add(topic);
+        XXX(`Unrecognized message type: ${type} in ${message}${topic ? ` on ${topic}` : ''} (reported once per topic)`);
+      }
       return undefined;
   }
 }

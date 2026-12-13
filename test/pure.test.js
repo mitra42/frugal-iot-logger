@@ -49,6 +49,17 @@ describe('valueFromText', () => {
     assert.match(lines.join('\n'), /Unrecognized message type/);
   });
 
+  test('an unknown type is reported once per topic', () => {
+    const lines = captureConsole(() => {
+      valueFromText('1', 'nosuchtype', 'dev/p/n1/once/once');
+      valueFromText('2', 'nosuchtype', 'dev/p/n1/once/once');
+      valueFromText('3', 'nosuchtype', 'dev/p/n2/once/once');
+    });
+    const reports = lines.filter((l) => /Unrecognized message type/.test(l));
+    assert.equal(reports.length, 2);
+    assert.match(reports[1], /n2/);
+  });
+
   test('a missing type yields undefined', () => {
     let value;
     captureConsole(() => { value = valueFromText('123', undefined); });
