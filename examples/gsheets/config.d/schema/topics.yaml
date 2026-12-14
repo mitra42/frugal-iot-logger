@@ -158,7 +158,6 @@ controlfloat:
   color:    "#000000"
   wireable: true
   rw:       w
-  retain:   true
 controlint:
   #[leaf, name] should be overridden
   min:      0
@@ -169,7 +168,6 @@ controlint:
   color:    "#000000"
   wireable: true
   rw:       w
-  retain:   true
 controltext:
   #[leaf, name] should be overridden
   min:      0
@@ -180,7 +178,6 @@ controltext:
   color:    "#000000"
   wireable: true
   rw:       w
-  retain:   true
 controlintoggle:
   #[leaf, name] should be overridden
   type:     bool
@@ -257,7 +254,6 @@ description:
   log:      false
   display:  text
   rw:       w
-  retain:   true
 do:
   leaf:     do
   name:     Dissolved Oxygen
@@ -451,7 +447,6 @@ location:
   log:      false
   display:  text
   rw:       w
-  retain:   true
 longitude:
   leaf:     longitude
   name:     Longitude
@@ -508,7 +503,6 @@ message:
   color:    "#000000"
   wireable: true
   rw:       w
-  retain:   true
 mm:
   leaf:     mm
   name:     Accumulated Rain
@@ -533,7 +527,6 @@ name:
   log:      false
   display:  text
   rw:       w
-  retain:   true
 # How far the node is displaying from UTC, so it can show local time. Like epoch, a setting the node
 # reports back rather than anything measured, so not logged.
 offset:
@@ -722,7 +715,6 @@ select:
   color:    "#000000"
   wireable: false
   rw:       w
-  retain:   true
 # examples/network: +1 every reading (10s), so every one is recorded - it is only run for a test
 seq:
   leaf:     seq
