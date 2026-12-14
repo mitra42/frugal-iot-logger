@@ -35,6 +35,18 @@ analog:
   name: "Analog Out"
   topics:
     - leaf: volts
+# Cup anemometer - Sensor_Anemometer, a Sensor_Pulse: pulses counted over a window, as m/s.
+# Counted only while awake, so on a sleeping node only during the wake window.
+anemometer:
+  name: Wind
+  topics:
+    - leaf: speed
+      name: Wind Speed
+      max: 40
+      color: "#008080"
+      duplicates:
+        significantdate: 900000
+        significantvalue: 0.5
 battery:
   name: "Battery"
   insidefrugaliot: true
@@ -595,6 +607,26 @@ rain:
   topics:
     - leaf: rain
     - leaf: mm
+# Tipping-bucket rain gauge - Sensor_Rain_Tipping, a Sensor_Pulse. A tip wakes the node, is counted
+# and it goes back to sleep. mm is the total since power on, rate is from the time between the last
+# two tips. One tip is typically 0.2mm, so record each one.
+raintipping:
+  name: Rain Gauge
+  topics:
+    - leaf: mm
+      name: Rain
+      duplicates:
+        significantdate: 900000
+        significantvalue: 0.1
+    - leaf: rate
+      leaf_from: mm
+      name: Rain Rate
+      max: 100
+      color: "#4040ff"
+      units: mm/h
+      duplicates:
+        significantdate: 900000
+        significantvalue: 1
 relay:
   name: Relay
   topics:
