@@ -24,6 +24,7 @@ temporary directory that is removed again. A run takes well under a second.
 | `organization.test.js` | Resolving a topic against the schema, `shouldLog`, what reaches the CSV |
 | `logger.test.js` | Reading the config, the W3C Thing Descriptor, `sendAction` |
 | `forwarder.test.js` | Firebase and Google Sheets forwarding, with the SDK and `fetch` stood in for |
+| `rules.test.js` | Notification rules: the grammar, firing and clearing, hysteresis, cooldown, `stale`/`for`, restarts |
 | `support.js` | The schema fixture, an organization built on it, temp directories |
 | `fixtures/config/` | A small `config.yaml` + `config.d/` tree for the config reader |
 

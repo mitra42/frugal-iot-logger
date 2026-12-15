@@ -31,6 +31,7 @@ The logger is designed to run independently from the web server and can be spawn
 ```
 frugal-iot-logger/
 ├── index.js                    # Main logger entry point (~1224 lines)
+├── rules.js                    # Notification rules - see frugal-iot-server/docs/NOTIFICATIONS_PLAN.md
 ├── package.json                # Dependencies and project metadata
 ├── API.md                       # API specification for device platforms
 ├── README.md                    # Quick start guide
@@ -63,6 +64,7 @@ frugal-iot-logger/
 │   ├── organization.test.js    # Schema resolution and shouldLog
 │   ├── logger.test.js          # Config reading, Thing Descriptor, sendAction
 │   ├── forwarder.test.js       # Firebase and Google Sheets
+│   ├── rules.test.js           # Notification rules
 │   ├── support.js              # Shared schema fixture and helpers
 │   └── fixtures/config/        # A small config.yaml + config.d/ tree
 └── data/                        # Logged CSV data directory

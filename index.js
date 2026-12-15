@@ -17,6 +17,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app'; // Firebase A
 import { getDatabase } from 'firebase-admin/database';
 import { gunzipSync } from 'node:zlib';
 import { Client as OpenSearchClient } from '@opensearch-project/opensearch'; // OpenSearch, see class OpenSearch
+import { Rules, validateRule } from './rules.js'; // notification rules - frugal-iot-server delivers what they fire
 //import tospliced from 'array.prototype.tospliced'; // tospliced only in Node > 20 (and webstorm currently 18)
 
 // =======
@@ -309,6 +310,7 @@ class MqttOrganization {
     this.currentValue = {}
     this.lastDate = {};
     this.lastValue = {};
+    this.rules = null; // the logger's Rules, shared by every organization; null when standalone
     }
 
   mqtt_status_set(k) {
@@ -634,8 +636,8 @@ class MqttOrganization {
     }
     if (topicPathArray.length > 4) {
       // A parameter of a field - sht/temperature/max, .../min, .../color, .../wired. Never logged, but
-      // kept as the current value: a node's configured max is what "above its max" means to the
-      // MCP tools (frugal-iot-server issue #44), and nothing else on the server knows it. A number
+      // kept as the current value: a node's own min and max are the range the field is displayed over,
+      // which the server's MCP tools report, and nothing else on the server knows them. A number
       // where it reads as one, since min and max are compared with readings, otherwise the text.
       const n = Number(message);
       this.currentValue[topicPath] = (message.trim() !== '' && Number.isFinite(n)) ? n : message;
@@ -686,9 +688,11 @@ class MqttOrganization {
     // here as a value would keep a cleared node in reportNodes, with an empty name.
     if (message === '') {
       delete this.currentValue[topicPath];
+      if (this.rules) this.rules.reading(topicPath, null, date, retained);
       return;
     }
     const logged = this.shouldLog(date, topicPath, message, retained);
+    if (this.rules) this.rules.reading(topicPath, this.currentValue[topicPath], date, retained);
     if (logged) {
       this.log(date, topicPath, message);
     }
@@ -1368,6 +1372,8 @@ class MqttLogger {
   constructor() {
     this.clients = {};
     this.pendingForwarders = {}; // orgId -> configs, for an organization not started yet
+    // Loaded and listened to by frugal-iot-server; with no rules it does nothing
+    this.rules = new Rules();
   }
 
   // Give an organization forwarders in addition to those in its config file - see
@@ -1896,9 +1902,11 @@ class MqttLogger {
     for (let [oid, oconfig] of Object.entries(this.config.organizations)) {
       let c = new MqttOrganization(oid, oconfig, this.config.mqtt, this.config.schema); // Will subscribe when connects
       this.clients[oid] = c;
+      c.rules = this.rules;
       if (this.pendingForwarders[oid]) { c.extraForwarders = this.pendingForwarders[oid]; }
       c.startClient();
     }
+    this.rules.start();
   }
 }
 
@@ -1940,4 +1948,4 @@ const _test = {
   },
 };
 
-export { MqttLogger, MqttOrganization, backfillOpenSearch, _test };
+export { MqttLogger, MqttOrganization, Rules, validateRule, backfillOpenSearch, _test };
