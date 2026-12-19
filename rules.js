@@ -187,6 +187,12 @@ export class Rules extends EventEmitter {
     return rule && { active: rule.active, lastFiredAt: rule.lastFiredAt };
   }
 
+  // What the rule reads, as it stands - for a message about a rule that has not fired
+  readings(id) {
+    const rule = this.rules.get(id);
+    return rule ? this.valuesOf(rule) : {};
+  }
+
   // Every message the logger receives. A retained one is the broker replaying its store, not a
   // node reporting: it updates what rules read, but only a live reading may change a rule (N-5).
   reading(topicPath, value, date, retained = false) {

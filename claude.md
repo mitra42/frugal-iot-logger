@@ -347,7 +347,7 @@ takes under a second, and `npm run prerelease` runs them first.
 
 `index.js` exports a `_test` object alongside `MqttLogger` and `MqttOrganization`. It exists only
 for the tests - it reaches the module-private helpers and lets a test set the two module-level
-settings (`dataDir`, `flushseconds`) that `start()` would otherwise take from the config. Nothing
+settings (`dataDir`, `flushseconds`, and where and how often last-seen times are saved) that `start()` would otherwise take from the config. Nothing
 outside `test/` should use it.
 
 The tests describe what the logger already does, not what it was specified to do. When changing

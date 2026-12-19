@@ -237,6 +237,8 @@ describe('a restart is not an event (N-5)', () => {
     h.read(L, 5);
     assert.equal(h.rules.add({ id: 1, definition: below(L, 10) }), true, 'true now - the server says so in its confirmation');
     assert.deepEqual(h.rules.state(1), { active: true, lastFiredAt: undefined });
+    assert.deepEqual(h.rules.readings(1), { [L]: 5 });
+    assert.deepEqual(h.rules.readings(99), {});
     h.read(L, 4);
     assert.deepEqual(h.names(), []);
   });

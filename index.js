@@ -9,7 +9,7 @@
 
 import async from 'async'; // https://caolan.github.io/async/v3/docs.html
 import yaml from 'js-yaml'; // https://www.npmjs.com/package/js-yaml
-import { appendFile, appendFileSync, mkdir, mkdirSync, readFile, readFileSync, readdir, readdirSync, statSync } from "fs"; // https://nodejs.org/api/fs.html
+import { appendFile, appendFileSync, mkdir, mkdirSync, readFile, readFileSync, readdir, readdirSync, renameSync, statSync, writeFileSync } from "fs"; // https://nodejs.org/api/fs.html
 import mqtt from 'mqtt'; // https://www.npmjs.com/package/mqtt
 import nodepath from 'path'; // https://nodejs.org/api/path.html - "nodepath" because several
                              // functions here have a local variable called "path"
@@ -40,6 +40,14 @@ let verbose = true;
 // "data", relative to the working directory, which is what this did when it was written inline.
 // Set from the config in MqttLogger.start(), like verbose and flushSeconds above.
 let dataDir = 'data';
+
+// When each node last announced itself, kept across a restart (frugal-iot-server's DELETE_PLAN.md
+// R-1). One small file per organization in stateDir - not under dataDir, which is served - rewritten
+// at most every lastSeenSeconds, and only if something changed, to spare an SD card. 0 keeps it in
+// memory only, which is all a standalone logger or a test gets until start() reads the config.
+let stateDir = 'state';
+let lastSeenSeconds = 0;
+let lastSeenTimer = null;
 
 // =========== Some generic helper functions, not specific to this client ========
 // Where a topic's readings belong, or null if that topic would put them outside dataDir.
@@ -285,6 +293,42 @@ function startFlushing(seconds) {
   }
 }
 
+// ========= When each node was last seen, saved across a restart =========
+const lastSeenFile = (orgId) => nodepath.join(stateDir, `lastseen-${orgId}.json`);
+
+// { project: { node: Date } }, or {} if there is no file yet
+function readLastSeen(orgId) {
+  let saved;
+  try {
+    saved = JSON.parse(readFileSync(lastSeenFile(orgId), 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error("Could not read", lastSeenFile(orgId), "-", err.message);
+    return {};
+  }
+  const res = {};
+  for (const [pid, nodes] of Object.entries(saved || {})) {
+    for (const [nid, when] of Object.entries(nodes || {})) {
+      const date = new Date(when);
+      if (!isNaN(date)) (res[pid] || (res[pid] = {}))[nid] = date;
+    }
+  }
+  return res;
+}
+// Synchronous because it also runs from the "exit" handler. A few KB, at most once an interval.
+// A temp file and a rename, so a power cut leaves the previous file rather than half of this one.
+function writeLastSeen(orgId, projects) {
+  const file = lastSeenFile(orgId);
+  try {
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(projects));
+    renameSync(`${file}.tmp`, file);
+    return true;
+  } catch (err) {
+    console.error("Could not save", file, "-", err.message);
+    return false;
+  }
+}
+
 // ================== MQTT Client embedded in server ========================
 
 // Manages a connection to a broker - each organization needs its own connection
@@ -300,6 +344,8 @@ class MqttOrganization {
     // noinspection JSUnusedGlobalSymbols
     this.status = "constructing"; // Note that the status isn't currently available anywhere
     this.projects = {};
+    this.lastSeenSaved = null; // what readLastSeen found, read when the first project is watched
+    this.lastSeenChanged = false;
     this.subscriptions = [];
     this.forwarders = []; // Forwarder instances, built from config_org.forwarders by forwardersSubscribe
     // Forwarders handed over while running, in the same form as config_org.forwarders - frugal-iot-server
@@ -387,10 +433,21 @@ class MqttOrganization {
     if (!this.projects[pid]) { this.projects[pid] = {}; }  // Make sure a projects obj exists
     //console.log("XXX client11",pid,nid,date)
     this.projects[pid][nid] = date; // Record last time we saw this node
+    this.lastSeenChanged = true;
+  }
+  saveLastSeen() {
+    if (!lastSeenSeconds || !this.lastSeenChanged) return;
+    // Still changed if the write failed, so the next interval tries again
+    if (writeLastSeen(this.id, this.projects)) this.lastSeenChanged = false;
   }
   // noinspection JSUnusedLocalSymbols
   watchProject(pid, p) {
     // Things to do regarding the project, other than subscribing based on config
+    if (lastSeenSeconds) {
+      if (!this.lastSeenSaved) this.lastSeenSaved = readLastSeen(this.id);
+      // Anything announced since starting is newer than what was saved
+      if (this.lastSeenSaved[pid]) this.projects[pid] = { ...this.lastSeenSaved[pid], ...(this.projects[pid] || {}) };
+    }
     // Watch for quickdiscover messages and record last time node seen
     this.subscribe(`${this.id}/${pid}`, 0, this.quickdiscover.bind(this));
   }
@@ -770,6 +827,21 @@ class MqttOrganization {
     }));
     this.forwardersSubscribe();
   }
+  // A deleted project: stop listening for its nodes announcing, and forget all it held, so reportNodes
+  // does not bring it back. Its readings on disk are untouched.
+  unwatchProject(projectId) {
+    const topic = `${this.id}/${projectId}`;
+    if (this.subscriptions.some((s) => s.topic === topic)) {
+      this.subscriptions = this.subscriptions.filter((s) => s.topic !== topic);
+      if (this.mqtt_client) this.mqtt_client.unsubscribe(topic);
+    }
+    const prefix = `${topic}/`;
+    for (const store of [this.currentValue, this.lastValue, this.lastDate]) {
+      Object.keys(store).filter((k) => k.startsWith(prefix)).forEach((k) => delete store[k]);
+    }
+    if (this.projects[projectId]) { delete this.projects[projectId]; this.lastSeenChanged = true; }
+    if (this.lastSeenSaved) delete this.lastSeenSaved[projectId];
+  }
   // A node that has moved to another project, so reportNodes stops listing it at its old address.
   forgetNode(projectId, nodeId) {
     const prefix = `${this.id}/${projectId}/${nodeId}/`;
@@ -777,6 +849,7 @@ class MqttOrganization {
       Object.keys(store).filter((k) => k.startsWith(prefix)).forEach((k) => delete store[k]);
     }
     if (this.projects[projectId]) { delete this.projects[projectId][nodeId]; }
+    this.lastSeenChanged = true;
   }
   // Starting with a topic return the current value of the topic - for periodic forwarders.\
   findLastValue(topic) {
@@ -1399,6 +1472,13 @@ class MqttLogger {
     const org = this.clients[orgId];
     if (org) { org.forgetNode(projectId, nodeId); }
   }
+  saveLastSeen() {
+    Object.values(this.clients).forEach((org) => org.saveLastSeen());
+  }
+  unwatchProject(orgId, projectId) {
+    const org = this.clients[orgId];
+    if (org) { org.unwatchProject(projectId); }
+  }
   // This is a generic config reader that reads a config.yaml and a config.d directory
   // It could be put in its own module
 
@@ -1875,12 +1955,12 @@ class MqttLogger {
     for (let sig of ['SIGTERM', 'SIGINT']) {
       process.on(sig, () => {
         console.log(`Received ${sig} - writing out readings held in memory before stopping`);
-        flushPending(() => process.exit(0));
+        flushPending(() => { this.saveLastSeen(); process.exit(0); });
       });
     }
     // Covers every other way of stopping - an uncaught exception, or the process simply running
     // out of things to do - where there is no opportunity to write anything asynchronously
-    process.on('exit', () => flushPendingSync());
+    process.on('exit', () => { flushPendingSync(); this.saveLastSeen(); });
   }
 
   // Start the logger, iterating over config.organizations and starting an MQTT client for each
@@ -1897,6 +1977,14 @@ class MqttLogger {
     // The same directory the server serves /data from, so the two cannot drift apart. Absent - a
     // standalone logger with no config.d/server.yaml - keeps the "data" this used to hard-code.
     dataDir = (this.config.server && this.config.server.datadir) || 'data';
+    stateDir = clog.statedir || 'state';
+    // Absent means hourly; 0 keeps last-seen times in memory only, as before
+    lastSeenSeconds = (clog.lastseenseconds === undefined) ? 3600 : Number(clog.lastseenseconds) || 0;
+    if (lastSeenTimer) { clearInterval(lastSeenTimer); lastSeenTimer = null; }
+    if (lastSeenSeconds > 0) {
+      lastSeenTimer = setInterval(() => this.saveLastSeen(), lastSeenSeconds * 1000);
+      if (lastSeenTimer.unref) lastSeenTimer.unref();
+    }
     this.catchSignals();
     // noinspection JSUnresolvedReference
     for (let [oid, oconfig] of Object.entries(this.config.organizations)) {
@@ -1936,6 +2024,7 @@ const _test = {
   // The state MqttLogger.start() would otherwise set, so each test file can put it back to a known
   // starting point rather than inheriting whatever the previous test left behind.
   setDataDir: (d) => { dataDir = d; },
+  setLastSeen: (dir, seconds) => { stateDir = dir; lastSeenSeconds = seconds; },
   setVerbose: (v) => { verbose = v; },
   pendingRows: () => pendingRows,
   reset: () => {
@@ -1943,6 +2032,7 @@ const _test = {
     pending.clear();
     pendingRows = 0;
     knownDirs.clear();
+    lastSeenSeconds = 0;
     flushWaiting = [];
     flushing = false;
   },

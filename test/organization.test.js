@@ -4,7 +4,7 @@
 
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import nodepath from 'node:path';
 import { _test, MqttLogger } from '../index.js';
 import { makeOrg, orgConfig, makeTempDir, resetModuleState, captureConsole } from './support.js';
@@ -581,6 +581,85 @@ describe('quickdiscover and reportNodes', () => {
     org.currentValue = { 'dev/lotus/n1/frugal_iot/name': 'Node One' };
     org.messageReceived(new Date(1000), 'dev/lotus/n1/frugal_iot/name', '', true);
     assert.deepEqual(org.reportNodes(), {});
+  });
+});
+
+describe('last seen, kept across a restart', () => {
+  const file = () => nodepath.join(dir, 'state', 'lastseen-dev.json');
+  // watchProject subscribes, and there is no broker
+  const fresh = () => { const o = makeOrg(); o.mqtt_subscribe = () => {}; return o; };
+  beforeEach(() => { _test.setLastSeen(nodepath.join(dir, 'state'), 3600); });
+
+  test('a restarted organization reports when its nodes were last seen', () => {
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.saveLastSeen();
+    const again = fresh();
+    again.watchProject('lotus', {});
+    assert.deepEqual(again.reportNodes(), { lotus: { n1: { lastseen: new Date(1000) } } });
+  });
+
+  test('writes nothing when nothing has changed', () => {
+    org.saveLastSeen();
+    assert.equal(existsSync(file()), false);
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.saveLastSeen();
+    assert.equal(existsSync(file()), true);
+    assert.equal(org.lastSeenChanged, false);
+  });
+
+  test('an announcement since starting beats what was saved', () => {
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.saveLastSeen();
+    const again = fresh();
+    again.quickdiscover(new Date(2000), 'dev/lotus', 'n1');
+    again.watchProject('lotus', {});
+    assert.deepEqual(again.projects.lotus.n1, new Date(2000));
+  });
+
+  test('a forgotten node is gone after the restart too', () => {
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n2');
+    org.saveLastSeen();
+    org.forgetNode('lotus', 'n1');
+    org.saveLastSeen();
+    const again = fresh();
+    again.watchProject('lotus', {});
+    assert.deepEqual(Object.keys(again.projects.lotus), ['n2']);
+  });
+
+  test('turned off, it neither reads nor writes', () => {
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.saveLastSeen();
+    _test.setLastSeen(nodepath.join(dir, 'state'), 0);
+    const again = fresh();
+    again.watchProject('lotus', {});
+    assert.deepEqual(again.reportNodes(), {});
+  });
+
+  test('a damaged file is reported and ignored', () => {
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.saveLastSeen();
+    writeFileSync(file(), '{not json');
+    const again = fresh();
+    const out = captureConsole(() => again.watchProject('lotus', {}));
+    assert.deepEqual(again.reportNodes(), {});
+    assert.match(out.join(' '), /Could not read/);
+  });
+});
+
+describe('unwatchProject', () => {
+  test('stops listening for its announcements and forgets its nodes, leaving other projects', () => {
+    const unsubscribed = [];
+    org.mqtt_client = { subscribe: () => {}, unsubscribe: (t) => unsubscribed.push(t) };
+    org.watchProject('lotus', {});
+    org.watchProject('magi', {});
+    org.currentValue = { 'dev/lotus/n1/frugal_iot/name': 'One', 'dev/lotusx/n2/frugal_iot/name': 'Two' };
+    org.quickdiscover(new Date(1000), 'dev/lotus', 'n1');
+    org.quickdiscover(new Date(1000), 'dev/magi', 'n3');
+    org.unwatchProject('lotus');
+    assert.deepEqual(unsubscribed, ['dev/lotus']);
+    assert.deepEqual(org.subscriptions.map((x) => x.topic), ['dev/magi']);
+    assert.deepEqual(org.reportNodes(), { lotusx: { n2: { 'frugal_iot/name': 'Two' } }, magi: { n3: { lastseen: new Date(1000) } } });
   });
 });
 
